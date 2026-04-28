@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AWS Energy | Seguimiento de Cuentas T2K</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+:root {
+  --aws-orange: #FF9900;
+  --aws-dark: #232F3E;
+  --blue: #1a3a5c;
+  --teal: #00a896;
+  --green: #02c39a;
+  --light-bg: #f0f4f8;
+  --card-bg: rgba(255,255,255,0.97);
+}
+body { font-family: 'Segoe UI', sans-serif; background: var(--light-bg); color: #1a1a2e; min-height: 100vh; }
+
+/* HEADER */
+.header {
+  position: relative; overflow: hidden; min-height: 160px;
+  background: #1a3a5c;
+}
+.header-bg-img {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: center 40%;
+}.header-overlay {
+  position: absolute; inset: 0;
+  background: linear-gradient(105deg, rgba(26,58,92,0.72) 0%, rgba(0,140,120,0.60) 55%, rgba(2,195,154,0.50) 100%);
+}
+.header-content {
+  position: relative; z-index: 2;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 28px 44px;
+}
+.aws-logo { display: flex; align-items: center; gap: 14px; }
+.aws-logo-divider { width: 1px; height: 44px; background: rgba(255,255,255,0.5); }
+.aws-logo-text { color: white; font-size: 12px; font-weight: 400; letter-spacing: 2.5px; text-transform: uppercase; line-height: 1.7; }
+.header-title { text-align: right; color: white; }
+.header-title h1 { font-size: 22px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; text-shadow: 0 1px 6px rgba(0,0,0,0.3); }
+.header-title p { font-size: 12px; opacity: 0.85; margin-top: 5px; }
+.header-title .last-update { font-size: 11px; opacity: 0.65; margin-top: 3px; }
+
+/* NAV */
+.nav {
+  background: var(--aws-dark);
+  display: flex; padding: 0 40px;
+  border-bottom: 3px solid var(--aws-orange);
+}
+.nav button {
+  background: none; border: none; color: rgba(255,255,255,0.65);
+  padding: 14px 22px; cursor: pointer; font-size: 13px; font-weight: 500;
+  border-bottom: 3px solid transparent; margin-bottom: -3px; transition: all 0.2s;
+}
+.nav button:hover { color: white; }
+.nav button.active { color: var(--aws-orange); border-bottom-color: var(--aws-orange); }
+
+/* MAIN */
+.main { padding: 28px 40px; max-width: 1400px; margin: 0 auto; }
+.tab-content { display: none; }
+.tab-content.active { display: block; }
+
+/* KPI CARDS */
+.kpi-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; margin-bottom: 26px; }
+.kpi-card {
+  background: var(--card-bg); border-radius: 10px; padding: 18px 14px;
+  text-align: center; box-shadow: 0 2px 10px rgba(0,0,0,0.07);
+  border-top: 4px solid var(--teal);
+}
+.kpi-card.orange { border-top-color: var(--aws-orange); }
+.kpi-card.green  { border-top-color: #27ae60; }
+.kpi-card.red    { border-top-color: #e74c3c; }
+.kpi-card.gray   { border-top-color: #95a5a6; }
+.kpi-card.blue   { border-top-color: #3498db; }
+.kpi-num   { font-size: 34px; font-weight: 700; color: var(--blue); }
+.kpi-label { font-size: 11px; color: #666; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.5px; }
+
+/* CHARTS */
+.charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 26px; }
+.chart-card {
+  background: var(--card-bg); border-radius: 10px; padding: 20px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.07);
+}
+.chart-card h3 { font-size: 14px; color: var(--blue); margin-bottom: 14px; font-weight: 600; }
+.chart-card canvas { max-height: 220px; }
+
+/* SECTION TITLE */
+.section-title {
+  font-size: 15px; font-weight: 700; color: var(--blue);
+  margin-bottom: 14px; padding-bottom: 8px;
+  border-bottom: 2px solid var(--teal);
+}
+
+/* TABLE CARD */
+.table-card {
+  background: var(--card-bg); border-radius: 10px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.07); overflow: hidden; margin-bottom: 24px;
+}
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+thead tr { background: linear-gradient(90deg, var(--blue), var(--teal)); color: white; }
+thead th { padding: 11px 14px; text-align: left; font-weight: 600; font-size: 12px; }
+tbody tr { border-bottom: 1px solid #eef0f3; transition: background 0.15s; }
+tbody tr:hover { background: #f5f9ff; }
+tbody td { padding: 10px 14px; }
+
+/* BADGES */
+.badge {
+  display: inline-block; padding: 3px 10px; border-radius: 20px;
+  font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.3px;
+}
+.badge-progreso   { background: #dbeafe; color: #1d4ed8; }
+.badge-pendiente  { background: #fef3c7; color: #92400e; }
+.badge-done       { background: #d1fae5; color: #065f46; }
+.badge-sin-definir{ background: #f3f4f6; color: #6b7280; }
+.badge-alta  { background: #fee2e2; color: #991b1b; }
+.badge-media { background: #fef3c7; color: #92400e; }
+.badge-baja  { background: #d1fae5; color: #065f46; }
+
+/* ACCOUNT BLOCKS */
+.account-block { margin-bottom: 24px; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,0.07); }
+.account-header {
+  background: linear-gradient(90deg, var(--blue), var(--teal));
+  color: white; padding: 12px 20px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.account-header h3 { font-size: 15px; font-weight: 700; }
+.account-header p  { font-size: 11px; opacity: 0.85; margin-top: 2px; }
+
+/* RESPONSABLES */
+.resp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px,1fr)); gap: 14px; margin-bottom: 28px; }
+.resp-card {
+  background: var(--card-bg); border-radius: 10px; padding: 16px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.07); border-left: 4px solid var(--teal);
+}
+.resp-name { font-weight: 700; font-size: 14px; color: var(--blue); margin-bottom: 8px; }
+.resp-stat { display: flex; justify-content: space-between; font-size: 12px; color: #555; margin-top: 4px; }
+
+/* PROGRESS BAR */
+.progress-bar  { background: #e5e7eb; border-radius: 4px; height: 6px; margin-top: 4px; }
+.progress-fill { height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--teal), var(--green)); }
+
+/* VENCIMIENTOS */
+.venc-hoy  { background: #fff5f5 !important; }
+.venc-prox { background: #fffbeb !important; }
+
+/* CHAT */
+.chat-wrap {
+  background: var(--card-bg); border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+  display: flex; flex-direction: column; height: 560px; overflow: hidden;
+}
+.chat-messages {
+  flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 12px;
+}
+.chat-msg { display: flex; gap: 10px; align-items: flex-start; max-width: 85%; }
+.chat-msg.user { align-self: flex-end; flex-direction: row-reverse; }
+.chat-bubble {
+  padding: 10px 14px; border-radius: 14px; font-size: 13px; line-height: 1.5;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+}
+.chat-msg.bot  .chat-bubble { background: #f0f4f8; color: #1a1a2e; border-bottom-left-radius: 4px; }
+.chat-msg.user .chat-bubble { background: linear-gradient(135deg, var(--blue), var(--teal)); color: white; border-bottom-right-radius: 4px; }
+.chat-avatar {
+  width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center;
+  justify-content: center; font-size: 14px; flex-shrink: 0;
+}
+.chat-msg.bot  .chat-avatar { background: linear-gradient(135deg, var(--blue), var(--teal)); }
+.chat-msg.user .chat-avatar { background: var(--aws-orange); }
+.chat-input-row {
+  display: flex; gap: 10px; padding: 14px 16px;
+  border-top: 1px solid #eef0f3; background: #fafbfc;
+}
+.chat-input-row input {
+  flex: 1; padding: 10px 14px; border: 1px solid #ddd; border-radius: 24px;
+  font-size: 13px; font-family: inherit; outline: none;
+}
+.chat-input-row input:focus { border-color: var(--teal); }
+.chat-send {
+  background: linear-gradient(135deg, var(--blue), var(--teal));
+  color: white; border: none; border-radius: 50%; width: 38px; height: 38px;
+  cursor: pointer; font-size: 16px; display: flex; align-items: center; justify-content: center;
+}
+.chat-suggestions {
+  display: flex; flex-wrap: wrap; gap: 8px; padding: 0 20px 14px;
+}
+.chat-chip {
+  background: #eef6f5; color: var(--teal); border: 1px solid #c0e8e3;
+  border-radius: 20px; padding: 5px 12px; font-size: 11px; cursor: pointer;
+  transition: all 0.15s;
+}
+.chat-chip:hover { background: var(--teal); color: white; }
+
+/* MODAL */
+.modal-overlay {
+  display: none; position: fixed; inset: 0;
+  background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center;
+}
+.modal-overlay.open { display: flex; }
+.modal {
+  background: white; border-radius: 12px; padding: 28px; width: 560px; max-width: 95vw;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+}
+.modal h3 { font-size: 16px; color: var(--blue); margin-bottom: 20px; }
+.form-row { margin-bottom: 14px; }
+.form-row label { display: block; font-size: 12px; font-weight: 600; color: #444; margin-bottom: 5px; }
+.form-row input, .form-row select, .form-row textarea {
+  width: 100%; padding: 9px 12px; border: 1px solid #ddd; border-radius: 6px;
+  font-size: 13px; font-family: inherit;
+}
+.form-row textarea { resize: vertical; min-height: 60px; }
+.form-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
+
+/* BUTTONS */
+.btn { padding: 9px 20px; border-radius: 6px; border: none; cursor: pointer; font-size: 13px; font-weight: 600; transition: all 0.2s; }
+.btn-primary   { background: var(--teal); color: white; }
+.btn-primary:hover { background: #009688; }
+.btn-danger    { background: #e74c3c; color: white; }
+.btn-danger:hover  { background: #c0392b; }
+.btn-secondary { background: #eee; color: #333; }
+.btn-secondary:hover { background: #ddd; }
+.btn-add  { background: var(--aws-orange); color: white; font-size: 12px; padding: 8px 16px; border-radius: 6px; border: none; cursor: pointer; font-weight: 600; }
+.btn-edit { background: none; border: none; cursor: pointer; color: var(--teal); font-size: 15px; padding: 2px 6px; }
+.btn-export { background: #27ae60; color: white; font-size: 12px; padding: 7px 16px; border-radius: 6px; border: none; cursor: pointer; font-weight: 600; transition: background 0.2s; }
+.btn-export:hover { background: #219a52; }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="header">
+  <!-- Fondo: gradiente azul-verde con silueta de paisaje industrial -->
+  <svg class="header-bg-img" viewBox="0 0 1400 160" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="hgrad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%"   stop-color="#2a5298"/>
+        <stop offset="40%"  stop-color="#1a7a6e"/>
+        <stop offset="100%" stop-color="#02c39a"/>
+      </linearGradient>
+    </defs>
+    <rect width="1400" height="160" fill="url(#hgrad)"/>
+    <!-- silueta horizonte / llanura -->
+    <path d="M0 120 Q200 105 400 112 Q600 118 800 108 Q1000 98 1200 110 L1400 115 L1400 160 L0 160Z" fill="rgba(0,0,0,0.18)"/>
+    <!-- torre de perforación -->
+    <polygon points="1100,30 1108,110 1092,110" fill="rgba(0,0,0,0.25)"/>
+    <rect x="1088" y="108" width="24" height="6" fill="rgba(0,0,0,0.22)"/>
+    <line x1="1100" y1="30" x2="1085" y2="110" stroke="rgba(0,0,0,0.15)" stroke-width="1"/>
+    <line x1="1100" y1="30" x2="1115" y2="110" stroke="rgba(0,0,0,0.15)" stroke-width="1"/>
+    <!-- módulos / contenedores -->
+    <rect x="950" y="100" width="60" height="14" rx="2" fill="rgba(0,0,0,0.18)"/>
+    <rect x="1020" y="103" width="40" height="11" rx="2" fill="rgba(0,0,0,0.15)"/>
+    <rect x="1070" y="105" width="30" height="9"  rx="2" fill="rgba(0,0,0,0.15)"/>
+    <rect x="1130" y="102" width="50" height="12" rx="2" fill="rgba(0,0,0,0.18)"/>
+    <rect x="1190" y="106" width="35" height="8"  rx="2" fill="rgba(0,0,0,0.12)"/>
+  </svg>
+  <div class="header-overlay"></div>
+  <div class="header-content">
+    <div class="aws-logo">
+      <svg width="68" height="42" viewBox="0 0 68 42" xmlns="http://www.w3.org/2000/svg">
+        <text x="2" y="24" font-family="'Amazon Ember','Arial Black',Arial,sans-serif" font-weight="900" font-size="26" fill="white" letter-spacing="-1">aws</text>
+        <path d="M6 33 Q34 46 58 33" stroke="#FF9900" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+        <path d="M55 29 L59 33 L53 35" stroke="#FF9900" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div class="aws-logo-divider"></div>
+      <div class="aws-logo-text">for<br>Energy</div>
+    </div>
+    <div class="header-title">
+      <h1>SEGUIMIENTO DE CUENTAS ENERGY</h1>
+      <p>Territorio T2K &nbsp;|&nbsp; FY26</p>
+      <p class="last-update" id="lastUpdateDisplay">Última actualización: —</p>
+    </div>
+  </div>
+</div>
+
+<!-- NAV -->
+<div class="nav">
+  <button class="active" onclick="showTab('dashboard', this)">Dashboard</button>
+  <button onclick="showTab('t2k', this)">T2K — Mis Cuentas</button>
+  <button onclick="showTab('vencimientos', this)">Próximos Vencimientos</button>
+  <button onclick="showTab('responsables', this)">Por Responsable</button>
+  <button onclick="showTab('chat', this)">💬 Asistente</button>
+  <div style="margin-left:auto;display:flex;align-items:center;gap:8px;padding:8px 0;">
+    <button class="btn-export" onclick="exportarExcel()">⬇ Exportar Excel</button>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+
+  <!-- DASHBOARD -->
+  <div id="tab-dashboard" class="tab-content active">
+    <div class="kpi-grid">
+      <div class="kpi-card blue">  <div class="kpi-num" id="kpi-cuentas">0</div><div class="kpi-label">Cuentas T2K</div></div>
+      <div class="kpi-card">       <div class="kpi-num" id="kpi-total">0</div>  <div class="kpi-label">Total Items</div></div>
+      <div class="kpi-card green"> <div class="kpi-num" id="kpi-done">0</div>   <div class="kpi-label">Completados</div></div>
+      <div class="kpi-card orange"><div class="kpi-num" id="kpi-prog">0</div>   <div class="kpi-label">En Progreso</div></div>
+      <div class="kpi-card red">   <div class="kpi-num" id="kpi-pend">0</div>   <div class="kpi-label">Pendientes</div></div>
+      <div class="kpi-card gray">  <div class="kpi-num" id="kpi-sdef">0</div>   <div class="kpi-label">Sin Definir</div></div>
+    </div>
+    <div class="charts-row">
+      <div class="chart-card"><h3>Items por Cuenta</h3><canvas id="chartCuentas"></canvas></div>
+      <div class="chart-card"><h3>Distribución por Estado</h3><canvas id="chartEstados"></canvas></div>
+    </div>
+    <div class="section-title">Resumen por Cuenta</div>
+    <div class="table-card">
+      <table>
+        <thead><tr>
+          <th>Cuenta</th><th>Objetivo</th><th>Total</th><th>Done</th>
+          <th>En Progreso</th><th>Pendiente</th><th>Sin Definir</th><th>% Definición</th>
+        </tr></thead>
+        <tbody id="dashboardTable"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- T2K -->
+  <div id="tab-t2k" class="tab-content">
+    <div style="display:flex;justify-content:flex-end;margin-bottom:16px;">
+      <button class="btn-add" onclick="openAddModal()">+ Agregar Item</button>
+    </div>
+    <div id="t2kContent"></div>
+  </div>
+
+  <!-- VENCIMIENTOS -->
+  <div id="tab-vencimientos" class="tab-content">
+    <div class="section-title">Próximos Vencimientos</div>
+    <div class="table-card">
+      <table>
+        <thead><tr>
+          <th>Fecha</th><th>Cuenta</th><th>Tema</th><th>Responsable</th><th>Estado</th><th>Prioridad</th>
+        </tr></thead>
+        <tbody id="vencimientosTable"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- RESPONSABLES -->
+  <div id="tab-responsables" class="tab-content">
+    <div class="section-title">Carga por Responsable</div>
+    <div class="resp-grid" id="respGrid"></div>
+  </div>
+
+  <!-- CHAT -->
+  <div id="tab-chat" class="tab-content">
+    <div class="section-title">Asistente de Datos</div>
+    <div class="chat-wrap">
+      <div class="chat-messages" id="chatMessages">
+        <div class="chat-msg bot">
+          <div class="chat-avatar">🤖</div>
+          <div class="chat-bubble">Hola! Soy tu asistente de seguimiento. Puedo responder preguntas sobre las cuentas, responsables, estados y vencimientos. ¿En qué te ayudo?</div>
+        </div>
+      </div>
+      <div class="chat-suggestions">
+        <span class="chat-chip" onclick="chatPreset(this)">¿Cuántas actividades tiene Gustavo?</span>
+        <span class="chat-chip" onclick="chatPreset(this)">¿Qué items están en progreso?</span>
+        <span class="chat-chip" onclick="chatPreset(this)">¿Cuáles vencen esta semana?</span>
+        <span class="chat-chip" onclick="chatPreset(this)">¿Qué tiene pendiente PAE?</span>
+        <span class="chat-chip" onclick="chatPreset(this)">¿Cuántos items sin definir hay?</span>
+        <span class="chat-chip" onclick="chatPreset(this)">Resumen general</span>
+      </div>
+      <div class="chat-input-row">
+        <input id="chatInput" type="text" placeholder="Escribí tu pregunta..." onkeydown="if(event.key==='Enter') sendChat()">
+        <button class="chat-send" onclick="sendChat()">➤</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- MODAL -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <h3 id="modalTitle">Agregar Item</h3>
+    <div class="form-row">
+      <label>Cuenta</label>
+      <select id="fCuenta">
+        <option>PAE</option><option>VISTA ENERGY</option><option>PAMPA ENERGIA</option>
+        <option>TECPETROL</option><option>CAPEX</option><option>RAIZEN</option>
+      </select>
+    </div>
+    <div class="form-row"><label>Tema</label><input id="fTema" type="text"></div>
+    <div class="form-row"><label>Próximo Paso</label><textarea id="fPaso"></textarea></div>
+    <div class="form-row"><label>Responsable</label><input id="fResp" type="text"></div>
+    <div class="form-row"><label>Fecha (DD/MM)</label><input id="fFecha" type="text" placeholder="28/04"></div>
+    <div class="form-row">
+      <label>Estado</label>
+      <select id="fEstado">
+        <option>EN PROGRESO</option><option>PENDIENTE</option><option>SIN DEFINIR</option><option>DONE</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label>Prioridad</label>
+      <select id="fPrioridad"><option>ALTA</option><option>MEDIA</option><option>BAJA</option></select>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-secondary" onclick="closeModal()">Cancelar</button>
+      <button class="btn btn-danger" id="btnDelete" onclick="deleteItem()" style="display:none">Eliminar</button>
+      <button class="btn btn-primary" onclick="saveItem()">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const CUENTAS_META = {
+  'PAE':           { objetivo: 'Arq. Datos, Casos de Uso, GenAI' },
+  'VISTA ENERGY':  { objetivo: 'Arq. Datos, GenAI, Casos de Uso' },
+  'PAMPA ENERGIA': { objetivo: 'Modernización, Casos de Uso, GenAI' },
+  'TECPETROL':     { objetivo: 'Entrar' },
+  'CAPEX':         { objetivo: 'Entrar' },
+  'RAIZEN':        { objetivo: 'Desplegar App' },
+};
+
+let items = [
+  {id:1, cuenta:'PAE', tema:'Data -> Despliegue', paso:'Facturas de CCoE y Data, PAE debe emitir la factura. Hablar con Gonzalo', resp:'Walter', fecha:'28/04', estado:'EN PROGRESO', prio:'ALTA'},
+  {id:2, cuenta:'PAE', tema:'Arquitectura -> Consulta de Gonzalo', paso:'Agendar reunion con Gonza', resp:'Gustavo', fecha:'27/04', estado:'EN PROGRESO', prio:'ALTA'},
+  {id:3, cuenta:'PAE', tema:'Kiro -> Despliegue (Que hace Base 44)', paso:'Esta el equipo. Con quien empezamos', resp:'Kari / Gustavo', fecha:'27/04', estado:'EN PROGRESO', prio:'ALTA'},
+  {id:4, cuenta:'PAE', tema:'Upstream -> Como seguimos con los casos', paso:'Homologacion Quick (CH)', resp:'Leon', fecha:'27/04', estado:'EN PROGRESO', prio:'ALTA'},
+  {id:5, cuenta:'PAE', tema:'D2E -> Componentes que faltan', paso:'Agendarlo', resp:'Kari/Leon', fecha:'28/04', estado:'EN PROGRESO', prio:'ALTA'},
+  {id:6, cuenta:'PAE', tema:'Plan de capacitaciones a Alejandra', paso:'Se lo pide a Paz', resp:'Leon', fecha:'27/04', estado:'EN PROGRESO', prio:'ALTA'},
+  {id:7, cuenta:'PAE', tema:'SAP -> Agendar BDC con Jeronimo', paso:'Agendar llamada', resp:'Gustavo', fecha:'27/04', estado:'EN PROGRESO', prio:'ALTA'},
+  {id:8, cuenta:'PAE', tema:'Presentacion de Gaby en Seguridad', paso:'Agendar presentacion', resp:'Gustavo', fecha:'27/04', estado:'EN PROGRESO', prio:'ALTA'},
+  {id:9, cuenta:'PAE', tema:'QBR PAE', paso:'Agendarlo', resp:'Gaby', fecha:'', estado:'PENDIENTE', prio:'MEDIA'},
+  {id:10, cuenta:'PAE', tema:'Retail', paso:'Agendar charla', resp:'Gustavo', fecha:'', estado:'PENDIENTE', prio:'MEDIA'},
+  {id:11, cuenta:'PAE', tema:'Issue de 8K de Sandbox', paso:'Implementar algo con Espindola', resp:'Gaby / Proserve', fecha:'', estado:'PENDIENTE', prio:'MEDIA'},
+  {id:12, cuenta:'PAE', tema:'Visita Paco', paso:'Agendar', resp:'Kari/Gustavo', fecha:'', estado:'PENDIENTE', prio:'MEDIA'},
+  {id:13, cuenta:'VISTA ENERGY', tema:'Data -> Acciones a seguir', paso:'', resp:'', fecha:'', estado:'SIN DEFINIR', prio:'ALTA'},
+  {id:14, cuenta:'VISTA ENERGY', tema:'Kiro y Quick -> Casos de uso', paso:'', resp:'', fecha:'', estado:'SIN DEFINIR', prio:'ALTA'},
+  {id:15, cuenta:'VISTA ENERGY', tema:'Inisoft -> Casos de Uso de Sismica', paso:'', resp:'', fecha:'', estado:'SIN DEFINIR', prio:'ALTA'},
+  {id:16, cuenta:'VISTA ENERGY', tema:'Minuta de la ultima mensual', paso:'', resp:'', fecha:'', estado:'SIN DEFINIR', prio:'ALTA'},
+  {id:17, cuenta:'PAMPA ENERGIA', tema:'Que hacemos?', paso:'', resp:'', fecha:'', estado:'SIN DEFINIR', prio:'ALTA'},
+  {id:18, cuenta:'PAMPA ENERGIA', tema:'Ademas de CCoE', paso:'', resp:'', fecha:'', estado:'SIN DEFINIR', prio:'ALTA'},
+  {id:19, cuenta:'PAMPA ENERGIA', tema:'Implementacion app a modernizar', paso:'', resp:'', fecha:'', estado:'SIN DEFINIR', prio:'ALTA'},
+  {id:20, cuenta:'PAMPA ENERGIA', tema:'Reagendar mensual / minuta ultima', paso:'', resp:'', fecha:'', estado:'SIN DEFINIR', prio:'ALTA'},
+  {id:21, cuenta:'TECPETROL', tema:'Reunion agendada | Participantes?', paso:'Reunion', resp:'Gustavo', fecha:'07/05', estado:'EN PROGRESO', prio:'MEDIA'},
+  {id:22, cuenta:'CAPEX', tema:'Inisoft -> Proyecto y OPEX', paso:'Call Adriana', resp:'Gustavo', fecha:'27/04', estado:'DONE', prio:'BAJA'},
+  {id:23, cuenta:'CAPEX', tema:'Kickoff proyectos', paso:'Agendar', resp:'Gustavo/Celeste', fecha:'04/05', estado:'EN PROGRESO', prio:'MEDIA'},
+  {id:24, cuenta:'RAIZEN', tema:'Seguimiento con Eduardo', paso:'Reunion', resp:'Gustavo', fecha:'06/05', estado:'EN PROGRESO', prio:'MEDIA'},
+];
+
+let nextId = 25;
+let editingId = null;
+let chartCuentas, chartEstados;
+
+function estadoBadge(e) {
+  const map = {'EN PROGRESO':'progreso','PENDIENTE':'pendiente','DONE':'done','SIN DEFINIR':'sin-definir'};
+  return '<span class="badge badge-'+(map[e]||'sin-definir')+'">'+e+'</span>';
+}
+function prioBadge(p) {
+  const map = {'ALTA':'alta','MEDIA':'media','BAJA':'baja'};
+  return '<span class="badge badge-'+(map[p]||'media')+'">'+p+'</span>';
+}
+function parseFecha(f) {
+  if (!f) return null;
+  const parts = f.split('/');
+  return new Date(2026, parseInt(parts[1])-1, parseInt(parts[0]));
+}
+function today() { return new Date(2026,3,27); }
+
+function showTab(name, btn) {
+  document.querySelectorAll('.tab-content').forEach(function(t){ t.classList.remove('active'); });
+  document.querySelectorAll('.nav button').forEach(function(b){ b.classList.remove('active'); });
+  document.getElementById('tab-'+name).classList.add('active');
+  btn.classList.add('active');
+  if (name==='dashboard') renderDashboard();
+  if (name==='t2k') renderT2K();
+  if (name==='vencimientos') renderVencimientos();
+  if (name==='responsables') renderResponsables();
+}
+
+function renderDashboard() {
+  var cuentas = Object.keys(CUENTAS_META);
+  document.getElementById('kpi-cuentas').textContent = cuentas.length;
+  document.getElementById('kpi-total').textContent = items.length;
+  document.getElementById('kpi-done').textContent = items.filter(function(i){return i.estado==='DONE';}).length;
+  document.getElementById('kpi-prog').textContent = items.filter(function(i){return i.estado==='EN PROGRESO';}).length;
+  document.getElementById('kpi-pend').textContent = items.filter(function(i){return i.estado==='PENDIENTE';}).length;
+  document.getElementById('kpi-sdef').textContent = items.filter(function(i){return i.estado==='SIN DEFINIR';}).length;
+
+  var html = '';
+  cuentas.forEach(function(c) {
+    var ci = items.filter(function(i){return i.cuenta===c;});
+    var done = ci.filter(function(i){return i.estado==='DONE';}).length;
+    var prog = ci.filter(function(i){return i.estado==='EN PROGRESO';}).length;
+    var pend = ci.filter(function(i){return i.estado==='PENDIENTE';}).length;
+    var sdef = ci.filter(function(i){return i.estado==='SIN DEFINIR';}).length;
+    var def  = ci.length > 0 ? Math.round(((ci.length - sdef)/ci.length)*100) : 0;
+    html += '<tr><td><strong>'+c+'</strong></td>'
+      +'<td style="color:#555;font-size:12px">'+CUENTAS_META[c].objetivo+'</td>'
+      +'<td>'+ci.length+'</td><td>'+done+'</td><td>'+prog+'</td><td>'+pend+'</td><td>'+sdef+'</td>'
+      +'<td><div style="display:flex;align-items:center;gap:8px">'
+      +'<div class="progress-bar" style="flex:1"><div class="progress-fill" style="width:'+def+'%"></div></div>'
+      +'<span style="font-size:12px;font-weight:600;color:var(--teal)">'+def+'%</span></div></td></tr>';
+  });
+  document.getElementById('dashboardTable').innerHTML = html;
+
+  var dataItems = cuentas.map(function(c){ return items.filter(function(i){return i.cuenta===c;}).length; });
+  if (chartCuentas) chartCuentas.destroy();
+  chartCuentas = new Chart(document.getElementById('chartCuentas'), {
+    type: 'bar',
+    data: { labels: cuentas, datasets: [{ data: dataItems, backgroundColor: ['#1a3a5c','#0d6e6e','#02c39a','#FF9900','#3498db','#9b59b6'], borderRadius: 6 }] },
+    options: { plugins:{legend:{display:false}}, scales:{y:{beginAtZero:true,ticks:{stepSize:1}}}, responsive:true, maintainAspectRatio:true }
+  });
+
+  var estados = ['EN PROGRESO','PENDIENTE','SIN DEFINIR','DONE'];
+  var dataCounts = estados.map(function(e){ return items.filter(function(i){return i.estado===e;}).length; });
+  if (chartEstados) chartEstados.destroy();
+  chartEstados = new Chart(document.getElementById('chartEstados'), {
+    type: 'doughnut',
+    data: { labels: estados, datasets: [{ data: dataCounts, backgroundColor: ['#1d4ed8','#f59e0b','#9ca3af','#10b981'], borderWidth: 2 }] },
+    options: { plugins:{legend:{position:'bottom',labels:{font:{size:11}}}}, responsive:true, maintainAspectRatio:true }
+  });
+
+  document.getElementById('lastUpdateDisplay').textContent = 'Última actualización: '+new Date().toLocaleDateString('es-AR');
+}
+
+function renderT2K() {
+  var cuentas = Object.keys(CUENTAS_META);
+  var html = '';
+  cuentas.forEach(function(c) {
+    var ci = items.filter(function(i){return i.cuenta===c;});
+    html += '<div class="account-block"><div class="account-header"><div><h3>'+c+'</h3><p>'+CUENTAS_META[c].objetivo+'</p></div>'
+      +'<div style="text-align:right;font-size:12px;opacity:0.9">'+ci.length+' items &nbsp;|&nbsp; '
+      +ci.filter(function(i){return i.estado==='DONE';}).length+' done &nbsp;|&nbsp; '
+      +ci.filter(function(i){return i.estado==='EN PROGRESO';}).length+' en progreso</div></div>'
+      +'<table><thead><tr><th>Tema</th><th>Próximo Paso</th><th>Responsable</th><th>Fecha</th><th>Estado</th><th>Prioridad</th><th></th></tr></thead><tbody>';
+    if (ci.length === 0) {
+      html += '<tr><td colspan="7" style="text-align:center;color:#999;padding:20px">Sin items cargados</td></tr>';
+    }
+    ci.forEach(function(item) {
+      html += '<tr><td><strong>'+item.tema+'</strong></td>'
+        +'<td style="color:#555;font-size:12px">'+(item.paso||'—')+'</td>'
+        +'<td>'+(item.resp||'—')+'</td>'
+        +'<td>'+(item.fecha||'—')+'</td>'
+        +'<td>'+estadoBadge(item.estado)+'</td>'
+        +'<td>'+prioBadge(item.prio)+'</td>'
+        +'<td><button class="btn-edit" onclick="openEditModal('+item.id+')" title="Editar">✏️</button></td></tr>';
+    });
+    html += '</tbody></table></div>';
+  });
+  document.getElementById('t2kContent').innerHTML = html;
+}
+
+function renderVencimientos() {
+  var hoy = today();
+  var withDate = items.filter(function(i){return i.fecha;}).sort(function(a,b){
+    return parseFecha(a.fecha) - parseFecha(b.fecha);
+  });
+  var html = '';
+  withDate.forEach(function(item) {
+    var fd = parseFecha(item.fecha);
+    var diff = Math.round((fd - hoy)/(1000*60*60*24));
+    var rowClass = diff <= 0 ? 'venc-hoy' : diff <= 3 ? 'venc-prox' : '';
+    var tag = diff <= 0 ? ' <span style="color:#e74c3c;font-size:10px;font-weight:700">HOY</span>'
+            : diff <= 3 ? ' <span style="color:#f59e0b;font-size:10px;font-weight:700">PRONTO</span>' : '';
+    html += '<tr class="'+rowClass+'"><td><strong>'+item.fecha+'</strong>'+tag+'</td>'
+      +'<td>'+item.cuenta+'</td><td>'+item.tema+'</td>'
+      +'<td>'+(item.resp||'—')+'</td>'
+      +'<td>'+estadoBadge(item.estado)+'</td>'
+      +'<td>'+prioBadge(item.prio)+'</td></tr>';
+  });
+  if (!html) html = '<tr><td colspan="6" style="text-align:center;color:#999;padding:20px">Sin vencimientos cargados</td></tr>';
+  document.getElementById('vencimientosTable').innerHTML = html;
+}
+
+function renderResponsables() {
+  var respMap = {};
+  items.forEach(function(item) {
+    var resps = item.resp ? item.resp.split(/[\/,]/).map(function(r){return r.trim();}).filter(Boolean) : ['Sin asignar'];
+    resps.forEach(function(r) {
+      if (!respMap[r]) respMap[r] = {total:0,alta:0,prog:0,pend:0,sdef:0};
+      respMap[r].total++;
+      if (item.prio==='ALTA') respMap[r].alta++;
+      if (item.estado==='EN PROGRESO') respMap[r].prog++;
+      if (item.estado==='PENDIENTE') respMap[r].pend++;
+      if (item.estado==='SIN DEFINIR') respMap[r].sdef++;
+    });
+  });
+  var html = '';
+  Object.entries(respMap).sort(function(a,b){return b[1].total-a[1].total;}).forEach(function(entry) {
+    var name = entry[0], s = entry[1];
+    html += '<div class="resp-card"><div class="resp-name">'+name+'</div>'
+      +'<div class="resp-stat"><span>Items asignados</span><strong>'+s.total+'</strong></div>'
+      +'<div class="resp-stat"><span>Alta prioridad</span><strong style="color:#e74c3c">'+s.alta+'</strong></div>'
+      +'<div class="resp-stat"><span>En progreso</span><strong style="color:#1d4ed8">'+s.prog+'</strong></div>'
+      +'<div class="resp-stat"><span>Pendiente</span><strong style="color:#f59e0b">'+s.pend+'</strong></div>'
+      +'<div class="resp-stat"><span>Sin definir</span><strong style="color:#9ca3af">'+s.sdef+'</strong></div></div>';
+  });
+  document.getElementById('respGrid').innerHTML = html;
+}
+
+function openAddModal() {
+  editingId = null;
+  document.getElementById('modalTitle').textContent = 'Agregar Item';
+  document.getElementById('btnDelete').style.display = 'none';
+  ['fCuenta','fTema','fPaso','fResp','fFecha'].forEach(function(id){ document.getElementById(id).value = ''; });
+  document.getElementById('fCuenta').value = 'PAE';
+  document.getElementById('fEstado').value = 'EN PROGRESO';
+  document.getElementById('fPrioridad').value = 'ALTA';
+  document.getElementById('modalOverlay').classList.add('open');
+}
+
+function openEditModal(id) {
+  var item = items.find(function(i){return i.id===id;});
+  if (!item) return;
+  editingId = id;
+  document.getElementById('modalTitle').textContent = 'Editar Item';
+  document.getElementById('btnDelete').style.display = 'inline-block';
+  document.getElementById('fCuenta').value   = item.cuenta;
+  document.getElementById('fTema').value     = item.tema;
+  document.getElementById('fPaso').value     = item.paso;
+  document.getElementById('fResp').value     = item.resp;
+  document.getElementById('fFecha').value    = item.fecha;
+  document.getElementById('fEstado').value   = item.estado;
+  document.getElementById('fPrioridad').value= item.prio;
+  document.getElementById('modalOverlay').classList.add('open');
+}
+
+function closeModal() { document.getElementById('modalOverlay').classList.remove('open'); }
+
+function saveItem() {
+  var data = {
+    cuenta: document.getElementById('fCuenta').value,
+    tema:   document.getElementById('fTema').value.trim(),
+    paso:   document.getElementById('fPaso').value.trim(),
+    resp:   document.getElementById('fResp').value.trim(),
+    fecha:  document.getElementById('fFecha').value.trim(),
+    estado: document.getElementById('fEstado').value,
+    prio:   document.getElementById('fPrioridad').value,
+  };
+  if (!data.tema) { alert('El tema es obligatorio'); return; }
+  if (editingId) {
+    var idx = items.findIndex(function(i){return i.id===editingId;});
+    items[idx] = Object.assign({}, items[idx], data);
+  } else {
+    data.id = nextId++;
+    items.push(data);
+  }
+  closeModal();
+  renderT2K();
+  renderDashboard();
+}
+
+function deleteItem() {
+  if (!confirm('¿Eliminar este item?')) return;
+  items = items.filter(function(i){return i.id!==editingId;});
+  closeModal();
+  renderT2K();
+  renderDashboard();
+}
+
+document.getElementById('modalOverlay').addEventListener('click', function(e) {
+  if (e.target === this) closeModal();
+});
+
+function exportarExcel() {
+  var wb = XLSX.utils.book_new();
+
+  // --- Hoja 1: Todas las Tareas ---
+  var tareasData = [['Cuenta','Tema','Próximo Paso','Responsable','Fecha','Estado','Prioridad']];
+  items.forEach(function(i) {
+    tareasData.push([i.cuenta, i.tema, i.paso||'', i.resp||'', i.fecha||'', i.estado, i.prio]);
+  });
+  var wsTareas = XLSX.utils.aoa_to_sheet(tareasData);
+  wsTareas['!cols'] = [{wch:18},{wch:40},{wch:45},{wch:20},{wch:10},{wch:14},{wch:10}];
+  XLSX.utils.book_append_sheet(wb, wsTareas, 'Tareas T2K');
+
+  // --- Hoja 2: Dashboard Resumen ---
+  var cuentas = Object.keys(CUENTAS_META);
+  var dashData = [['Cuenta','Objetivo','Total','Done','En Progreso','Pendiente','Sin Definir','% Definición']];
+  cuentas.forEach(function(c) {
+    var ci = items.filter(function(i){return i.cuenta===c;});
+    var done = ci.filter(function(i){return i.estado==='DONE';}).length;
+    var prog = ci.filter(function(i){return i.estado==='EN PROGRESO';}).length;
+    var pend = ci.filter(function(i){return i.estado==='PENDIENTE';}).length;
+    var sdef = ci.filter(function(i){return i.estado==='SIN DEFINIR';}).length;
+    var def  = ci.length > 0 ? Math.round(((ci.length - sdef)/ci.length)*100)+'%' : '0%';
+    dashData.push([c, CUENTAS_META[c].objetivo, ci.length, done, prog, pend, sdef, def]);
+  });
+  dashData.push([]);
+  dashData.push(['TOTALES','',items.length,
+    items.filter(function(i){return i.estado==='DONE';}).length,
+    items.filter(function(i){return i.estado==='EN PROGRESO';}).length,
+    items.filter(function(i){return i.estado==='PENDIENTE';}).length,
+    items.filter(function(i){return i.estado==='SIN DEFINIR';}).length,''
+  ]);
+  var wsDash = XLSX.utils.aoa_to_sheet(dashData);
+  wsDash['!cols'] = [{wch:18},{wch:38},{wch:8},{wch:8},{wch:13},{wch:12},{wch:13},{wch:14}];
+  XLSX.utils.book_append_sheet(wb, wsDash, 'Dashboard');
+
+  // --- Hoja 3: Vencimientos ---
+  var vencData = [['Fecha','Cuenta','Tema','Responsable','Estado','Prioridad']];
+  var withDate = items.filter(function(i){return i.fecha;}).sort(function(a,b){
+    return parseFecha(a.fecha) - parseFecha(b.fecha);
+  });
+  withDate.forEach(function(i) {
+    vencData.push([i.fecha, i.cuenta, i.tema, i.resp||'', i.estado, i.prio]);
+  });
+  var wsVenc = XLSX.utils.aoa_to_sheet(vencData);
+  wsVenc['!cols'] = [{wch:10},{wch:18},{wch:40},{wch:20},{wch:14},{wch:10}];
+  XLSX.utils.book_append_sheet(wb, wsVenc, 'Vencimientos');
+
+  // --- Hoja 4: Por Responsable ---
+  var respMap = {};
+  items.forEach(function(item) {
+    var resps = item.resp ? item.resp.split(/[\/,]/).map(function(r){return r.trim();}).filter(Boolean) : ['Sin asignar'];
+    resps.forEach(function(r) {
+      if (!respMap[r]) respMap[r] = {total:0,alta:0,prog:0,pend:0,sdef:0};
+      respMap[r].total++;
+      if (item.prio==='ALTA') respMap[r].alta++;
+      if (item.estado==='EN PROGRESO') respMap[r].prog++;
+      if (item.estado==='PENDIENTE') respMap[r].pend++;
+      if (item.estado==='SIN DEFINIR') respMap[r].sdef++;
+    });
+  });
+  var respData = [['Responsable','Items Asignados','Alta Prioridad','En Progreso','Pendiente','Sin Definir']];
+  Object.entries(respMap).sort(function(a,b){return b[1].total-a[1].total;}).forEach(function(entry) {
+    var s = entry[1];
+    respData.push([entry[0], s.total, s.alta, s.prog, s.pend, s.sdef]);
+  });
+  var wsResp = XLSX.utils.aoa_to_sheet(respData);
+  wsResp['!cols'] = [{wch:20},{wch:16},{wch:15},{wch:13},{wch:12},{wch:13}];
+  XLSX.utils.book_append_sheet(wb, wsResp, 'Responsables');
+
+  var fecha = new Date().toLocaleDateString('es-AR').replace(/\//g,'-');
+  XLSX.writeFile(wb, 'Seguimiento_Energy_T2K_'+fecha+'.xlsx');
+}
+
+// ===================== CHAT =====================
+function chatPreset(el) {
+  document.getElementById('chatInput').value = el.textContent;
+  sendChat();
+}
+
+function sendChat() {
+  var input = document.getElementById('chatInput');
+  var q = input.value.trim();
+  if (!q) return;
+  input.value = '';
+  appendChatMsg('user', q);
+  setTimeout(function() { appendChatMsg('bot', responderChat(q)); }, 280);
+}
+
+function appendChatMsg(role, text) {
+  var msgs = document.getElementById('chatMessages');
+  var div = document.createElement('div');
+  div.className = 'chat-msg ' + role;
+  div.innerHTML = '<div class="chat-avatar">'+(role==='bot'?'🤖':'👤')+'</div>'
+    +'<div class="chat-bubble">'+text+'</div>';
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function normalize(s) {
+  return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[¿?¡!]/g,'').trim();
+}
+
+function responderChat(q) {
+  var n = normalize(q);
+
+  // Resumen general
+  if (/resumen|general|panorama/.test(n)) {
+    var done=items.filter(function(i){return i.estado==='DONE';}).length;
+    var prog=items.filter(function(i){return i.estado==='EN PROGRESO';}).length;
+    var pend=items.filter(function(i){return i.estado==='PENDIENTE';}).length;
+    var sdef=items.filter(function(i){return i.estado==='SIN DEFINIR';}).length;
+    return 'Resumen T2K:<br>• Total: <strong>'+items.length+'</strong><br>• En progreso: <strong>'+prog+'</strong><br>• Pendientes: <strong>'+pend+'</strong><br>• Sin definir: <strong>'+sdef+'</strong><br>• Completados: <strong>'+done+'</strong>';
+  }
+
+  // Por responsable
+  var respNames = {};
+  items.forEach(function(item) {
+    if (!item.resp) return;
+    item.resp.split(/[\/,]/).map(function(r){return r.trim();}).filter(Boolean).forEach(function(r){
+      respNames[normalize(r)] = r;
+    });
+  });
+  var matchedResp = null;
+  Object.keys(respNames).forEach(function(rn){ if (n.indexOf(rn)!==-1) matchedResp=respNames[rn]; });
+
+  if (matchedResp) {
+    var rItems = items.filter(function(i){ return i.resp && i.resp.toLowerCase().indexOf(matchedResp.toLowerCase())!==-1; });
+    if (/alta|urgente/.test(n)) {
+      var alta=rItems.filter(function(i){return i.prio==='ALTA';});
+      return !alta.length ? matchedResp+' no tiene items de alta prioridad.'
+        : 'Alta prioridad de <strong>'+matchedResp+'</strong>:<br>'+alta.map(function(i){return '• ['+i.cuenta+'] '+i.tema;}).join('<br>');
+    }
+    if (/progreso/.test(n)) {
+      var ep=rItems.filter(function(i){return i.estado==='EN PROGRESO';});
+      return !ep.length ? matchedResp+' no tiene items en progreso.'
+        : 'En progreso de <strong>'+matchedResp+'</strong>:<br>'+ep.map(function(i){return '• ['+i.cuenta+'] '+i.tema;}).join('<br>');
+    }
+    var rp=rItems.filter(function(i){return i.estado==='EN PROGRESO';}).length;
+    var rpend=rItems.filter(function(i){return i.estado==='PENDIENTE';}).length;
+    var ra=rItems.filter(function(i){return i.prio==='ALTA';}).length;
+    return '<strong>'+matchedResp+'</strong> tiene <strong>'+rItems.length+'</strong> items:<br>• En progreso: <strong>'+rp+'</strong><br>• Pendientes: <strong>'+rpend+'</strong><br>• Alta prioridad: <strong>'+ra+'</strong>';
+  }
+
+  // Por cuenta
+  var matchedCuenta = null;
+  Object.keys(CUENTAS_META).forEach(function(c){ if (n.indexOf(normalize(c))!==-1) matchedCuenta=c; });
+  if (!matchedCuenta && /\bpae\b/.test(n)) matchedCuenta='PAE';
+  if (!matchedCuenta && /vista/.test(n)) matchedCuenta='VISTA ENERGY';
+  if (!matchedCuenta && /pampa/.test(n)) matchedCuenta='PAMPA ENERGIA';
+  if (!matchedCuenta && /tecpetrol/.test(n)) matchedCuenta='TECPETROL';
+  if (!matchedCuenta && /capex/.test(n)) matchedCuenta='CAPEX';
+  if (!matchedCuenta && /raizen/.test(n)) matchedCuenta='RAIZEN';
+
+  if (matchedCuenta) {
+    var ci=items.filter(function(i){return i.cuenta===matchedCuenta;});
+    if (/pendiente/.test(n)) {
+      var pi=ci.filter(function(i){return i.estado==='PENDIENTE';});
+      return !pi.length ? matchedCuenta+' no tiene pendientes.'
+        : 'Pendientes de <strong>'+matchedCuenta+'</strong>:<br>'+pi.map(function(i){return '• '+i.tema+(i.resp?' ('+i.resp+')':'');}).join('<br>');
+    }
+    if (/sin definir/.test(n)) {
+      var si=ci.filter(function(i){return i.estado==='SIN DEFINIR';});
+      return !si.length ? matchedCuenta+' no tiene items sin definir.'
+        : 'Sin definir en <strong>'+matchedCuenta+'</strong>:<br>'+si.map(function(i){return '• '+i.tema;}).join('<br>');
+    }
+    var cp=ci.filter(function(i){return i.estado==='EN PROGRESO';}).length;
+    var cpend=ci.filter(function(i){return i.estado==='PENDIENTE';}).length;
+    var csd=ci.filter(function(i){return i.estado==='SIN DEFINIR';}).length;
+    return 'Resumen <strong>'+matchedCuenta+'</strong>:<br>• Total: <strong>'+ci.length+'</strong><br>• En progreso: <strong>'+cp+'</strong><br>• Pendientes: <strong>'+cpend+'</strong><br>• Sin definir: <strong>'+csd+'</strong><br>Objetivo: '+CUENTAS_META[matchedCuenta].objetivo;
+  }
+
+  // Por estado
+  if (/en progreso|progresando/.test(n)) {
+    var epAll=items.filter(function(i){return i.estado==='EN PROGRESO';});
+    return 'Hay <strong>'+epAll.length+'</strong> items en progreso:<br>'+epAll.map(function(i){return '• ['+i.cuenta+'] '+i.tema+(i.resp?' — '+i.resp:'');}).join('<br>');
+  }
+  if (/pendiente/.test(n)) {
+    var pendAll=items.filter(function(i){return i.estado==='PENDIENTE';});
+    return 'Hay <strong>'+pendAll.length+'</strong> pendientes:<br>'+pendAll.map(function(i){return '• ['+i.cuenta+'] '+i.tema+(i.resp?' — '+i.resp:'');}).join('<br>');
+  }
+  if (/sin definir/.test(n)) {
+    var sdAll=items.filter(function(i){return i.estado==='SIN DEFINIR';});
+    return 'Hay <strong>'+sdAll.length+'</strong> sin definir:<br>'+sdAll.map(function(i){return '• ['+i.cuenta+'] '+i.tema;}).join('<br>');
+  }
+  if (/completad|done|terminad/.test(n)) {
+    var doneAll=items.filter(function(i){return i.estado==='DONE';});
+    return !doneAll.length ? 'No hay items completados aún.'
+      : 'Completados:<br>'+doneAll.map(function(i){return '• ['+i.cuenta+'] '+i.tema;}).join('<br>');
+  }
+
+  // Alta prioridad
+  if (/alta prioridad|urgente|critico/.test(n)) {
+    var altaAll=items.filter(function(i){return i.prio==='ALTA' && i.estado!=='DONE';});
+    return 'Hay <strong>'+altaAll.length+'</strong> items de alta prioridad activos:<br>'
+      +altaAll.slice(0,10).map(function(i){return '• ['+i.cuenta+'] '+i.tema+(i.resp?' — '+i.resp:'');}).join('<br>')
+      +(altaAll.length>10?'<br>...y '+(altaAll.length-10)+' más.':'');
+  }
+
+  // Vencimientos
+  if (/vence|vencen|semana|proxim|fecha/.test(n)) {
+    var hoy=today();
+    var prox=items.filter(function(i){
+      if (!i.fecha) return false;
+      var diff=Math.round((parseFecha(i.fecha)-hoy)/(1000*60*60*24));
+      return diff>=0 && diff<=7;
+    }).sort(function(a,b){return parseFecha(a.fecha)-parseFecha(b.fecha);});
+    return !prox.length ? 'No hay vencimientos en los próximos 7 días.'
+      : 'Vencen en 7 días (<strong>'+prox.length+'</strong>):<br>'+prox.map(function(i){return '• '+i.fecha+' — ['+i.cuenta+'] '+i.tema+(i.resp?' ('+i.resp+')':'');}).join('<br>');
+  }
+
+  return 'No entendí bien. Podés preguntarme sobre:<br>• Un responsable: <em>"¿Qué tiene Gustavo?"</em><br>• Una cuenta: <em>"¿Cómo está PAE?"</em><br>• Un estado: <em>"¿Qué está en progreso?"</em><br>• Vencimientos: <em>"¿Qué vence esta semana?"</em><br>• O pedime un <em>"resumen general"</em>';
+}
+
+renderDashboard();
+</script>
+</body>
+</html>
